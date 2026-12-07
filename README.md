@@ -1,6 +1,6 @@
 # Ziron iOS widget (POC)
 
-Mock data only, no network. One Home Screen widget (2:1): upcoming reminders and important mail. Tapping it opens the app at `ziron://reminders`.
+Mock data only, no network. Two Home Screen widgets, both 2:1, meant to be stacked: reminders (with today's important mail count in the corner) and important mail. Tapping one opens the app.
 
 On a Mac:
 

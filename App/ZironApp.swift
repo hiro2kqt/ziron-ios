@@ -20,7 +20,7 @@ struct ZironApp: App {
             }
             .padding()
             // Opened by tapping the widget
-            .onOpenURL { url in if url.host == "reminders" { showReminders = true } }
+            .onOpenURL { url in if url.scheme == "ziron" { showReminders = true } }
             .sheet(isPresented: $showReminders) { RemindersList() }
         }
     }
@@ -36,6 +36,7 @@ private struct RemindersList: View {
                         HStack {
                             Text(r.at, style: .time).monospacedDigit().foregroundStyle(.secondary)
                             Text(r.title)
+                            if r.more > 0 { Spacer(); Text("+\(r.more)").foregroundStyle(.secondary) }
                         }
                     }
                 }
@@ -43,7 +44,7 @@ private struct RemindersList: View {
                     ForEach(snapshot.mails) { m in
                         VStack(alignment: .leading) {
                             Text(m.subject)
-                            Text(m.from).font(.caption).foregroundStyle(.secondary)
+                            Text(m.summary).font(.caption).foregroundStyle(.secondary)
                         }
                     }
                 }

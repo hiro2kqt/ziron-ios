@@ -1,6 +1,10 @@
 import SwiftUI
 import WidgetKit
 
+// Two Home Screen widgets, both 2:1, meant to be stacked:
+//   1. Reminders, with today's important mail count in the corner
+//   2. Important mail, short summaries
+
 // MARK: - Timeline
 
 struct Entry: TimelineEntry {
@@ -24,77 +28,124 @@ struct Provider: TimelineProvider {
     }
 }
 
-// MARK: - Widget (Home Screen 2:1 only)
+// MARK: - Widgets
 
-struct ZironWidget: Widget {
+struct RemindersWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "ZironWidget", provider: Provider()) { entry in
-            MediumView(s: entry.snapshot)
+        StaticConfiguration(kind: "ZironReminders", provider: Provider()) { entry in
+            RemindersView(s: entry.snapshot)
                 .containerBackground(.fill.tertiary, for: .widget)
                 .widgetURL(URL(string: "ziron://reminders"))
         }
-        .configurationDisplayName("Ziron")
-        .description("Upcoming reminders and important mail.")
+        .configurationDisplayName("Ziron Reminders")
+        .description("Upcoming reminders and today's important mail count.")
+        .supportedFamilies([.systemMedium])
+    }
+}
+
+struct MailWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "ZironMail", provider: Provider()) { entry in
+            MailView(s: entry.snapshot)
+                .containerBackground(.fill.tertiary, for: .widget)
+                .widgetURL(URL(string: "ziron://mail"))
+        }
+        .configurationDisplayName("Ziron Mail")
+        .description("Important mail in short.")
         .supportedFamilies([.systemMedium])
     }
 }
 
 @main
 struct ZironWidgetBundle: WidgetBundle {
-    var body: some Widget { ZironWidget() }
+    var body: some Widget {
+        RemindersWidget()
+        MailWidget()
+    }
 }
 
-// MARK: - View
+// MARK: - Views
 
-private struct MediumView: View {
+private struct MailBadge: View {
+    let count: Int
+    var body: some View {
+        HStack(spacing: 3) {
+            Image(systemName: "envelope.fill")
+            Text("\(count)").monospacedDigit()
+        }
+        .font(.caption.bold())
+        .padding(.horizontal, 7)
+        .padding(.vertical, 3)
+        .background(count > 0 ? Color.red : Color.secondary.opacity(0.3), in: Capsule())
+        .foregroundStyle(count > 0 ? Color.white : Color.secondary)
+    }
+}
+
+/// Widget 1: reminders across the full width
+private struct RemindersView: View {
     let s: Snapshot
-    private let maxReminders = 3
-    private let maxMails = 2
+    private let maxRows = 4
 
     var body: some View {
-        HStack(alignment: .top, spacing: 14) {
-            VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
                 Label("Upcoming", systemImage: "bell").font(.caption.bold())
-                if s.reminders.isEmpty {
-                    Text("Nothing scheduled").font(.caption).foregroundStyle(.secondary)
-                }
-                ForEach(s.reminders.prefix(maxReminders)) { r in
-                    HStack(spacing: 6) {
-                        Text(r.at, style: .time)
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
-                        Text(r.title).font(.caption).lineLimit(1)
+                Spacer()
+                MailBadge(count: s.mailsToday)
+            }
+            if s.reminders.isEmpty {
+                Text("Nothing scheduled").font(.caption).foregroundStyle(.secondary)
+            }
+            ForEach(s.reminders.prefix(maxRows)) { r in
+                HStack(spacing: 8) {
+                    Text(r.at, style: .time)
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .frame(width: 44, alignment: .leading)
+                    Text(r.title).font(.caption).lineLimit(1)
+                    Spacer(minLength: 4)
+                    if r.more > 0 {
+                        Text("+\(r.more)").font(.caption2).foregroundStyle(.tertiary)
                     }
                 }
-                if s.reminders.count > maxReminders {
-                    Text("+\(s.reminders.count - maxReminders) more").font(.caption2).foregroundStyle(.secondary)
-                }
-                Spacer(minLength: 0)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-
-            VStack(alignment: .leading, spacing: 6) {
-                Label("Mail", systemImage: "envelope").font(.caption.bold())
-                if s.mails.isEmpty {
-                    Text("No important mail").font(.caption).foregroundStyle(.secondary)
-                }
-                ForEach(s.mails.prefix(maxMails)) { m in
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(m.subject).font(.caption).lineLimit(2)
-                        Text(m.deadline.map { "Due \($0)" } ?? m.from)
-                            .font(.caption2)
-                            .foregroundStyle(m.deadline == nil ? Color.secondary : Color.orange)
-                            .lineLimit(1)
-                    }
-                }
-                if s.mails.count > maxMails {
-                    Text("+\(s.mails.count - maxMails) more").font(.caption2).foregroundStyle(.secondary)
-                }
-                Spacer(minLength: 0)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            Spacer(minLength: 0)
         }
     }
 }
 
-#Preview(as: .systemMedium) { ZironWidget() } timeline: { Entry(date: .now, snapshot: .mock()) }
+/// Widget 2: important mail, subject and one-line summary
+private struct MailView: View {
+    let s: Snapshot
+    private let maxRows = 2
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Label("Important mail", systemImage: "envelope").font(.caption.bold())
+                Spacer()
+                MailBadge(count: s.mailsToday)
+            }
+            if s.mails.isEmpty {
+                Text("No important mail").font(.caption).foregroundStyle(.secondary)
+            }
+            ForEach(s.mails.prefix(maxRows)) { m in
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(spacing: 6) {
+                        Text(m.subject).font(.caption.bold()).lineLimit(1)
+                        Spacer(minLength: 4)
+                        if let due = m.deadline {
+                            Text("Due \(due.prefix(10).suffix(5))")
+                                .font(.caption2).foregroundStyle(.orange)
+                        }
+                    }
+                    Text(m.summary).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+    }
+}
+
+#Preview("Reminders", as: .systemMedium) { RemindersWidget() } timeline: { Entry(date: .now, snapshot: .mock()) }
+#Preview("Mail", as: .systemMedium) { MailWidget() } timeline: { Entry(date: .now, snapshot: .mock()) }
