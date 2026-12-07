@@ -470,11 +470,9 @@ private struct ReminderRow: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-                if let actions = reminder.actions, !actions.isEmpty {
-                    HStack(spacing: 8) {
-                        ForEach(actions) { ActionButton(action: $0) }
-                    }
-                    .padding(.top, 2)
+                // One Done button: Telegram labels ("✅ Taken", "Checked") all mean done
+                if let action = reminder.actions?.first {
+                    ActionButton(action: action).padding(.top, 4)
                 }
             }
             .padding(.bottom, isLast ? 0 : 14)
@@ -495,22 +493,24 @@ private struct ActionButton: View {
         Button {
             Task { await model.perform(action) }
         } label: {
-            HStack(spacing: 5) {
+            HStack(spacing: 6) {
                 if running {
-                    ProgressView().controlSize(.mini)
+                    ProgressView().controlSize(.small).tint(.green)
                 } else {
                     Image(systemName: done ? "checkmark.circle.fill" : "checkmark.circle")
                 }
-                Text(action.label).lineLimit(1)
+                Text(done ? "Done" : "Mark as done")
             }
-            .font(.caption.bold())
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
+            .font(.subheadline.bold())
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 9)
             .foregroundStyle(done ? Color.white : Color.green)
-            .background(done ? Color.green : Color.green.opacity(0.15), in: Capsule())
+            .background(done ? Color.green : Color.green.opacity(0.15),
+                        in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .buttonStyle(.plain)
         .disabled(running || done)
+        .animation(.snappy, value: done)
         .sensoryFeedback(.success, trigger: done)
     }
 }
