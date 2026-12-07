@@ -8,6 +8,8 @@ struct Snapshot: Codable, Equatable {
         let message: String
         /// Later times of the same schedule until the end of tomorrow
         let more: Int
+        /// Every-day schedule (medication, smoke sensor): shown in the app only
+        let routine: Bool?
         /// Done-style buttons, same as in Telegram (app only, not the widget)
         let actions: [Action]?
 
@@ -49,6 +51,11 @@ struct Snapshot: Codable, Equatable {
     /// Reminders not yet due at `date`
     func upcoming(at date: Date) -> [Reminder] {
         reminders.filter { $0.at >= date.addingTimeInterval(-60) }
+    }
+
+    /// What the widgets show: upcoming, without the every-day routine ones
+    func widgetReminders(at date: Date) -> [Reminder] {
+        upcoming(at: date).filter { $0.routine != true }
     }
 }
 
@@ -97,15 +104,15 @@ extension Snapshot {
         return Snapshot(
             mailsToday: 2,
             reminders: [
-                .init(at: at(5), title: "Check the smoke sensor", message: "Check the smoke sensor (09:00)", more: 9,
+                .init(at: at(5), title: "Check the smoke sensor", message: "Check the smoke sensor (09:00)", more: 9, routine: true,
                       actions: [.init(id: "!act:done:smoke", label: "Checked")]),
-                .init(at: at(25), title: "Take your medication", message: "Time to take your medication", more: 13,
+                .init(at: at(25), title: "Take your medication", message: "Time to take your medication", more: 13, routine: true,
                       actions: [.init(id: "!act:done:med", label: "Taken")]),
                 .init(at: at(260), title: "Quick recall: what does homogeneous mean?",
-                      message: "Explain it in your own words, then give one statistics example.", more: 0, actions: nil),
-                .init(at: at(485), title: "Read the ONERA papers", message: "Priority: EGO (1998), constrained BO (2014).", more: 1,
+                      message: "Explain it in your own words, then give one statistics example.", more: 0, routine: false, actions: nil),
+                .init(at: at(485), title: "Read the ONERA papers", message: "Priority: EGO (1998), constrained BO (2014).", more: 1, routine: false,
                       actions: [.init(id: "!act:done:paper", label: "Read")]),
-                .init(at: at(1500), title: "Probability quiz, level 2", message: "Scenario to distribution.", more: 0, actions: nil),
+                .init(at: at(1500), title: "Probability quiz, level 2", message: "Scenario to distribution.", more: 0, routine: false, actions: nil),
             ],
             mails: [
                 .init(id: "1", receivedAt: at(-40), from: "dekanat.statistik@tu-dortmund.de",

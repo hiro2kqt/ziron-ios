@@ -58,7 +58,7 @@ struct Provider: TimelineProvider {
             // Extra entries at the next reminder times, so a passed reminder
             // drops off without a new request
             if let s = first.snapshot, first.problem == nil {
-                for r in s.upcoming(at: first.date).prefix(8) where r.at > first.date {
+                for r in s.widgetReminders(at: first.date).prefix(8) where r.at > first.date {
                     entries.append(Entry(date: r.at.addingTimeInterval(60), snapshot: s))
                 }
             }
@@ -197,7 +197,7 @@ private struct RemindersView: View {
     private let maxRows = 4
 
     var body: some View {
-        let items = s.upcoming(at: now)
+        let items = s.widgetReminders(at: now)
         VStack(alignment: .leading, spacing: 7) {
             Header(title: "Upcoming", icon: "bell.fill", mailsToday: s.mailsToday)
             if items.isEmpty {
@@ -259,7 +259,7 @@ private struct LockView: View {
 
     var body: some View {
         if let s = entry.snapshot {
-            let items = s.upcoming(at: entry.date)
+            let items = s.widgetReminders(at: entry.date)
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 4) {
                     Image(systemName: "bell.fill")
