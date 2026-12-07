@@ -1,0 +1,6 @@
+Ziron.xcodeproj/
+App/Info.plist
+Widget/Info.plist
+build/
+DerivedData/
+xcuserdata/
