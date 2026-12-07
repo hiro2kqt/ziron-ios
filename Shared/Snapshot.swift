@@ -1,43 +1,42 @@
 import Foundation
 
-/// What the widget shows. Mock data for now; later filled from the ziron API.
+/// What the widget shows, same shape as GET /v1/widget. Mock data for now.
 struct Snapshot {
     struct Reminder: Identifiable {
         let id = UUID()
-        let time: Date
+        let at: Date
         let title: String
     }
 
-    var servicesUp: Int
-    var servicesDown: [String]
-    var servicesPaused: Int
-    var reminders: [Reminder]
-    var updatedAt: Date
+    struct Mail: Identifiable {
+        let id = UUID()
+        let receivedAt: Date
+        let from: String
+        let subject: String
+        let deadline: String?
+    }
 
-    var allUp: Bool { servicesDown.isEmpty }
-    var total: Int { servicesUp + servicesDown.count }
+    var reminders: [Reminder]
+    var mails: [Mail]
+    var generatedAt: Date
 
     static func mock(now: Date = .now) -> Snapshot {
         let at = { (minutes: Double) in now.addingTimeInterval(minutes * 60) }
         return Snapshot(
-            servicesUp: 9,
-            servicesDown: ["nocrop API"],
-            servicesPaused: 4,
             reminders: [
-                .init(time: at(25), title: "Take medicine"),
-                .init(time: at(70), title: "Check smoke sensor"),
-                .init(time: at(190), title: "Read ONERA paper"),
-                .init(time: at(300), title: "Probability quiz"),
-                .init(time: at(600), title: "Check Dekanat mail"),
-                .init(time: at(720), title: "Call mom"),
-                .init(time: at(900), title: "Backup Mongo"),
-                .init(time: at(1080), title: "Water the plants"),
-                .init(time: at(1260), title: "Submit Analysis homework"),
-                .init(time: at(1440), title: "Project team meeting"),
-                .init(time: at(1620), title: "Renew domain"),
-                .init(time: at(1800), title: "Groceries"),
+                .init(at: at(25), title: "Take medicine"),
+                .init(at: at(70), title: "Check smoke sensor"),
+                .init(at: at(190), title: "Read ONERA paper"),
+                .init(at: at(300), title: "Probability quiz"),
+                .init(at: at(600), title: "Check Dekanat mail"),
+                .init(at: at(720), title: "Call mom"),
             ],
-            updatedAt: now
+            mails: [
+                .init(receivedAt: at(-90), from: "Examination Office", subject: "Exam registration closes Friday", deadline: "2026-12-11"),
+                .init(receivedAt: at(-300), from: "Big Data (Moodle)", subject: "No lecture today", deadline: nil),
+                .init(receivedAt: at(-1500), from: "Reading Courses", subject: "Welcome to the course room", deadline: nil),
+            ],
+            generatedAt: now
         )
     }
 }

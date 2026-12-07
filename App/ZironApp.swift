@@ -12,14 +12,14 @@ struct ZironApp: App {
                     .font(.system(size: 48))
                     .foregroundStyle(.green)
                 Text("Ziron widget POC").font(.title2.bold())
-                Text("Home Screen: long press > Edit > Add Widget > Ziron.\nLock Screen: long press > Customize > add widget.")
+                Text("Home Screen: long press > Edit > Add Widget > Ziron.")
                     .multilineTextAlignment(.center)
                     .foregroundStyle(.secondary)
                 Button("Reload widgets") { WidgetCenter.shared.reloadAllTimelines() }
                     .buttonStyle(.borderedProminent)
             }
             .padding()
-            // Opened from the widget ("+N more" / "See all")
+            // Opened by tapping the widget
             .onOpenURL { url in if url.host == "reminders" { showReminders = true } }
             .sheet(isPresented: $showReminders) { RemindersList() }
         }
@@ -27,16 +27,28 @@ struct ZironApp: App {
 }
 
 private struct RemindersList: View {
-    private let reminders = Snapshot.mock().reminders
+    private let snapshot = Snapshot.mock()
     var body: some View {
         NavigationStack {
-            List(reminders) { r in
-                HStack {
-                    Text(r.time, style: .time).monospacedDigit().foregroundStyle(.secondary)
-                    Text(r.title)
+            List {
+                Section("Reminders") {
+                    ForEach(snapshot.reminders) { r in
+                        HStack {
+                            Text(r.at, style: .time).monospacedDigit().foregroundStyle(.secondary)
+                            Text(r.title)
+                        }
+                    }
+                }
+                Section("Mail") {
+                    ForEach(snapshot.mails) { m in
+                        VStack(alignment: .leading) {
+                            Text(m.subject)
+                            Text(m.from).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
                 }
             }
-            .navigationTitle("Reminders")
+            .navigationTitle("Ziron")
         }
     }
 }
