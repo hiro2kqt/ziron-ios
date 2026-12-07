@@ -4,6 +4,7 @@ import WidgetKit
 // Two Home Screen widgets, both 2:1, meant to be stacked:
 //   1. Reminders, with today's important mail count in the corner
 //   2. Important mail, short summaries
+// plus a Lock Screen widget: next reminder and today's mail count.
 
 // MARK: - Data
 
@@ -105,11 +106,25 @@ struct MailWidget: Widget {
     }
 }
 
+struct LockWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "ZironLock", provider: Provider()) { entry in
+            LockView(entry: entry)
+                .containerBackground(.clear, for: .widget)
+                .widgetURL(URL(string: "ziron://reminders"))
+        }
+        .configurationDisplayName("Ziron")
+        .description("Next reminder and today's important mail.")
+        .supportedFamilies([.accessoryRectangular])
+    }
+}
+
 @main
 struct ZironWidgetBundle: WidgetBundle {
     var body: some Widget {
         RemindersWidget()
         MailWidget()
+        LockWidget()
     }
 }
 
@@ -238,6 +253,48 @@ private struct MailView: View {
     }
 }
 
+/// Lock Screen, rectangular: drawn by the system in one tint (vibrant)
+private struct LockView: View {
+    let entry: Entry
+
+    var body: some View {
+        if let s = entry.snapshot {
+            let items = s.upcoming(at: entry.date)
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(spacing: 4) {
+                    Image(systemName: "bell.fill")
+                    if let next = items.first {
+                        Text(next.at, style: .time).monospacedDigit()
+                    } else {
+                        Text("Free")
+                    }
+                    Spacer(minLength: 2)
+                    Image(systemName: "envelope.fill")
+                    Text("\(s.mailsToday)").monospacedDigit()
+                }
+                .font(.headline)
+                .widgetAccentable()
+                if let next = items.first {
+                    Text(next.title).font(.caption).lineLimit(1)
+                    if let after = items.dropFirst().first {
+                        Text("\(after.at.formatted(date: .omitted, time: .shortened)) \(after.title)")
+                            .font(.caption2).lineLimit(1)
+                            .foregroundStyle(.secondary)
+                    }
+                } else {
+                    Text("Nothing until tomorrow").font(.caption)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            Label(entry.problem == .offline ? "Offline" : "Open Ziron", systemImage: "key")
+                .font(.headline)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+#Preview("Lock", as: .accessoryRectangular) { LockWidget() } timeline: { Entry(date: .now, snapshot: .mock()) }
 #Preview("Reminders", as: .systemMedium) { RemindersWidget() } timeline: { Entry(date: .now, snapshot: .mock()) }
 #Preview("Mail", as: .systemMedium) { MailWidget() } timeline: { Entry(date: .now, snapshot: .mock()) }
 #Preview("No token", as: .systemMedium) { RemindersWidget() } timeline: { Entry(date: .now, snapshot: nil, problem: .noToken) }
