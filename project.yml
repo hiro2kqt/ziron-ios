@@ -6,9 +6,9 @@ options:
   createIntermediateGroups: true
 settings:
   base:
-    # Set these two before building (company team)
-    DEVELOPMENT_TEAM: ""
-    BUNDLE_ID_PREFIX: com.yourcompany.ziron
+    # Company team
+    DEVELOPMENT_TEAM: MHLP9Q8296
+    BUNDLE_ID_PREFIX: com.microbox.ziron
     SWIFT_VERSION: "5.9"
     MARKETING_VERSION: "0.1.0"
     CURRENT_PROJECT_VERSION: "1"

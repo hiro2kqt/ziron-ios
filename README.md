@@ -6,7 +6,6 @@ On a Mac:
 
 ```bash
 brew install xcodegen
-# set DEVELOPMENT_TEAM and BUNDLE_ID_PREFIX in project.yml
 xcodegen
 open Ziron.xcodeproj
 ```
