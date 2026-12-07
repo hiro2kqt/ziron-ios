@@ -5,11 +5,36 @@ import WidgetKit
 //   1. Reminders, with today's important mail count in the corner
 //   2. Important mail, short summaries
 
-// MARK: - Timeline
+// MARK: - Data
+
+/// Both widgets run in this one extension process: share one request so the
+/// two of them do not trip the server's 1 request / s limit.
+actor SnapshotLoader {
+    static let shared = SnapshotLoader()
+    private var inFlight: Task<Snapshot, Error>?
+    private var last: (at: Date, snapshot: Snapshot)?
+
+    func load() async throws -> Snapshot {
+        if let last, Date().timeIntervalSince(last.at) < 60 { return last.snapshot }
+        if let inFlight { return try await inFlight.value }
+        guard let token = TokenStore.load() else { throw APIError.noToken }
+        let task = Task { try await ZironAPI.fetch(token: token) }
+        inFlight = task
+        defer { inFlight = nil }
+        let snapshot = try await task.value
+        last = (Date(), snapshot)
+        return snapshot
+    }
+}
+
+enum Problem: Equatable {
+    case noToken, badToken, offline
+}
 
 struct Entry: TimelineEntry {
     let date: Date
-    let snapshot: Snapshot
+    let snapshot: Snapshot?
+    var problem: Problem? = nil
 }
 
 struct Provider: TimelineProvider {
@@ -18,13 +43,39 @@ struct Provider: TimelineProvider {
     }
 
     func getSnapshot(in context: Context, completion: @escaping (Entry) -> Void) {
-        completion(Entry(date: .now, snapshot: .mock()))
+        if context.isPreview {
+            completion(Entry(date: .now, snapshot: SnapshotCache.load() ?? .mock()))
+            return
+        }
+        Task { completion(await current()) }
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<Entry>) -> Void) {
-        let now = Date.now
-        completion(Timeline(entries: [Entry(date: now, snapshot: .mock(now: now))],
-                            policy: .after(now.addingTimeInterval(30 * 60))))
+        Task {
+            let first = await current()
+            var entries = [first]
+            // Extra entries at the next reminder times, so a passed reminder
+            // drops off without a new request
+            if let s = first.snapshot, first.problem == nil {
+                for r in s.upcoming(at: first.date).prefix(8) where r.at > first.date {
+                    entries.append(Entry(date: r.at.addingTimeInterval(60), snapshot: s))
+                }
+            }
+            completion(Timeline(entries: entries, policy: .after(.now.addingTimeInterval(15 * 60))))
+        }
+    }
+
+    private func current() async -> Entry {
+        do {
+            return Entry(date: .now, snapshot: try await SnapshotLoader.shared.load())
+        } catch APIError.noToken {
+            return Entry(date: .now, snapshot: nil, problem: .noToken)
+        } catch APIError.unauthorized {
+            return Entry(date: .now, snapshot: nil, problem: .badToken)
+        } catch {
+            // Offline or rate limited: last good data, marked stale
+            return Entry(date: .now, snapshot: SnapshotCache.load(), problem: .offline)
+        }
     }
 }
 
@@ -33,8 +84,7 @@ struct Provider: TimelineProvider {
 struct RemindersWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "ZironReminders", provider: Provider()) { entry in
-            RemindersView(s: entry.snapshot)
-                .containerBackground(.fill.tertiary, for: .widget)
+            WidgetShell(entry: entry) { s in RemindersView(s: s, now: entry.date) }
                 .widgetURL(URL(string: "ziron://reminders"))
         }
         .configurationDisplayName("Ziron Reminders")
@@ -46,8 +96,7 @@ struct RemindersWidget: Widget {
 struct MailWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "ZironMail", provider: Provider()) { entry in
-            MailView(s: entry.snapshot)
-                .containerBackground(.fill.tertiary, for: .widget)
+            WidgetShell(entry: entry) { s in MailView(s: s) }
                 .widgetURL(URL(string: "ziron://mail"))
         }
         .configurationDisplayName("Ziron Mail")
@@ -66,6 +115,36 @@ struct ZironWidgetBundle: WidgetBundle {
 
 // MARK: - Views
 
+/// Background, plus the states without data
+private struct WidgetShell<Content: View>: View {
+    let entry: Entry
+    @ViewBuilder let content: (Snapshot) -> Content
+
+    var body: some View {
+        Group {
+            if let s = entry.snapshot {
+                content(s)
+            } else {
+                VStack(spacing: 6) {
+                    Image(systemName: entry.problem == .badToken ? "key.slash" : "key")
+                        .font(.title2)
+                        .foregroundStyle(.secondary)
+                    Text(entry.problem == .badToken ? "Token rejected" : entry.problem == .offline ? "Offline" : "Not connected")
+                        .font(.subheadline.bold())
+                    Text(entry.problem == .offline ? "Will retry soon" : "Open Ziron to add a token")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .containerBackground(for: .widget) {
+            LinearGradient(colors: [Color(red: 0.11, green: 0.12, blue: 0.20), Color(red: 0.07, green: 0.07, blue: 0.12)],
+                           startPoint: .topLeading, endPoint: .bottomTrailing)
+        }
+        .environment(\.colorScheme, .dark)
+    }
+}
+
 private struct MailBadge: View {
     let count: Int
     var body: some View {
@@ -73,39 +152,56 @@ private struct MailBadge: View {
             Image(systemName: "envelope.fill")
             Text("\(count)").monospacedDigit()
         }
-        .font(.caption.bold())
+        .font(.caption2.bold())
         .padding(.horizontal, 7)
         .padding(.vertical, 3)
-        .background(count > 0 ? Color.red : Color.secondary.opacity(0.3), in: Capsule())
+        .background(count > 0 ? Color.red : Color.white.opacity(0.12), in: Capsule())
         .foregroundStyle(count > 0 ? Color.white : Color.secondary)
+    }
+}
+
+private struct Header: View {
+    let title: String
+    let icon: String
+    let mailsToday: Int
+    var body: some View {
+        HStack {
+            Label(title, systemImage: icon)
+                .font(.caption.bold())
+                .foregroundStyle(.secondary)
+            Spacer()
+            MailBadge(count: mailsToday)
+        }
     }
 }
 
 /// Widget 1: reminders across the full width
 private struct RemindersView: View {
     let s: Snapshot
+    let now: Date
     private let maxRows = 4
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Label("Upcoming", systemImage: "bell").font(.caption.bold())
-                Spacer()
-                MailBadge(count: s.mailsToday)
+        let items = s.upcoming(at: now)
+        VStack(alignment: .leading, spacing: 7) {
+            Header(title: "Upcoming", icon: "bell.fill", mailsToday: s.mailsToday)
+            if items.isEmpty {
+                Text("Nothing left until tomorrow").font(.caption).foregroundStyle(.secondary)
             }
-            if s.reminders.isEmpty {
-                Text("Nothing scheduled").font(.caption).foregroundStyle(.secondary)
-            }
-            ForEach(s.reminders.prefix(maxRows)) { r in
+            ForEach(Array(items.prefix(maxRows).enumerated()), id: \.element.id) { index, r in
                 HStack(spacing: 8) {
                     Text(r.at, style: .time)
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                        .frame(width: 44, alignment: .leading)
-                    Text(r.title).font(.caption).lineLimit(1)
+                        .font(.caption.monospacedDigit().weight(index == 0 ? .bold : .regular))
+                        .foregroundStyle(index == 0 ? Color.accentColor : .secondary)
+                        .frame(width: 46, alignment: .leading)
+                    Text(r.title)
+                        .font(.caption.weight(index == 0 ? .semibold : .regular))
+                        .lineLimit(1)
                     Spacer(minLength: 4)
                     if r.more > 0 {
-                        Text("+\(r.more)").font(.caption2).foregroundStyle(.tertiary)
+                        Text("+\(r.more)")
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(.secondary)
                     }
                 }
             }
@@ -114,29 +210,24 @@ private struct RemindersView: View {
     }
 }
 
-/// Widget 2: important mail, subject and one-line summary
+/// Widget 2: important mail, subject and short summary
 private struct MailView: View {
     let s: Snapshot
     private let maxRows = 2
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Label("Important mail", systemImage: "envelope").font(.caption.bold())
-                Spacer()
-                MailBadge(count: s.mailsToday)
-            }
+        VStack(alignment: .leading, spacing: 7) {
+            Header(title: "Important mail", icon: "envelope.fill", mailsToday: s.mailsToday)
             if s.mails.isEmpty {
                 Text("No important mail").font(.caption).foregroundStyle(.secondary)
             }
             ForEach(s.mails.prefix(maxRows)) { m in
-                VStack(alignment: .leading, spacing: 1) {
+                VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
                         Text(m.subject).font(.caption.bold()).lineLimit(1)
                         Spacer(minLength: 4)
-                        if let due = m.deadline {
-                            Text("Due \(due.prefix(10).suffix(5))")
-                                .font(.caption2).foregroundStyle(.orange)
+                        if let due = Deadline.label(m.deadline) {
+                            Text(due).font(.caption2.bold()).foregroundStyle(.orange)
                         }
                     }
                     Text(m.summary).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
@@ -149,3 +240,4 @@ private struct MailView: View {
 
 #Preview("Reminders", as: .systemMedium) { RemindersWidget() } timeline: { Entry(date: .now, snapshot: .mock()) }
 #Preview("Mail", as: .systemMedium) { MailWidget() } timeline: { Entry(date: .now, snapshot: .mock()) }
+#Preview("No token", as: .systemMedium) { RemindersWidget() } timeline: { Entry(date: .now, snapshot: nil, problem: .noToken) }

@@ -28,6 +28,12 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLName: ziron
             CFBundleURLSchemes: [ziron]
+        ZironKeychainGroup: $(AppIdentifierPrefix)$(BUNDLE_ID_PREFIX).shared
+    entitlements:
+      path: App/Ziron.entitlements
+      properties:
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)$(BUNDLE_ID_PREFIX).shared
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(BUNDLE_ID_PREFIX)
@@ -45,6 +51,12 @@ targets:
         CFBundleDisplayName: Ziron
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
+        ZironKeychainGroup: $(AppIdentifierPrefix)$(BUNDLE_ID_PREFIX).shared
+    entitlements:
+      path: Widget/ZironWidget.entitlements
+      properties:
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)$(BUNDLE_ID_PREFIX).shared
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(BUNDLE_ID_PREFIX).widget

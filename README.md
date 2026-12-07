@@ -1,6 +1,9 @@
-# Ziron iOS widget (POC)
+# Ziron iOS
 
-Mock data only, no network. Two Home Screen widgets, both 2:1, meant to be stacked: reminders (with today's important mail count in the corner) and important mail. Tapping one opens the app.
+iOS app and Home Screen widgets for the Ziron bot. Data comes from the bot's widget API (`https://ziron-api.hirolab.space`).
+
+- App: paste a token from `/create_token` (kept in the Keychain), then see upcoming reminders and important mail. Reminders show the same Done buttons as in Telegram; tapping one has the same effect and the bot answers in the chat.
+- Widgets, both 2:1, meant to be stacked: reminders (with today's important mail count in the corner) and important mail. No buttons in the widgets.
 
 On a Mac:
 

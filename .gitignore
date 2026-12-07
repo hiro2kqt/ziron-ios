@@ -4,3 +4,5 @@ Widget/Info.plist
 build/
 DerivedData/
 xcuserdata/
+App/Ziron.entitlements
+Widget/ZironWidget.entitlements
