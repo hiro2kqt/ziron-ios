@@ -37,8 +37,8 @@ final class AppModel {
 
     func refresh(force: Bool = false) async {
         guard let token else { return }
-        // Server allows one request per second
-        if !force, let lastFetch, Date().timeIntervalSince(lastFetch) < 1 { return }
+        // Server allows one request per 200 ms
+        if !force, let lastFetch, Date().timeIntervalSince(lastFetch) < 0.3 { return }
         loading = true
         defer { loading = false }
         do {
@@ -68,8 +68,8 @@ final class AppModel {
             doneActions.insert(action.id)
             showToast(text ?? "Done")
             WidgetCenter.shared.reloadAllTimelines()
-            // The server needs a second between requests
-            try? await Task.sleep(nanoseconds: 1_200_000_000)
+            // The server needs 200 ms between requests
+            try? await Task.sleep(nanoseconds: 300_000_000)
             await refresh(force: true)
         } catch {
             showToast(error.localizedDescription)

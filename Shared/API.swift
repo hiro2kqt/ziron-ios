@@ -6,7 +6,7 @@ import Security
 enum APIError: LocalizedError, Equatable {
     case noToken
     case unauthorized
-    case rateLimited(seconds: Int)
+    case rateLimited
     case server(status: Int)
     case network
     case badResponse
@@ -16,7 +16,7 @@ enum APIError: LocalizedError, Equatable {
         switch self {
         case .noToken: "No token yet."
         case .unauthorized: "Token was rejected. Create a new one with /create_token."
-        case .rateLimited(let s): "Too many requests. Try again in \(s) s."
+        case .rateLimited: "Too many requests. Try again in a moment."
         case .server(let status): "Server error (\(status))."
         case .network: "Cannot reach the server."
         case .badResponse: "Unexpected response from the server."
@@ -28,8 +28,7 @@ enum APIError: LocalizedError, Equatable {
 enum ZironAPI {
     static let baseURL = URL(string: "https://ziron-api.hirolab.space")!
 
-    /// GET /v1/widget. The server allows one request per second: a 429 is
-    /// waited out and retried once.
+    /// GET /v1/widget. A 429 is retried once after a short pause.
     static func fetch(token: String) async throws -> Snapshot {
         var request = URLRequest(url: baseURL.appendingPathComponent("v1/widget"))
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
@@ -55,17 +54,17 @@ enum ZironAPI {
             case 401:
                 throw APIError.unauthorized
             case 429:
-                let wait = Int((response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Retry-After") ?? "") ?? 1
-                if attempt == 0 && wait <= 2 {
-                    try await Task.sleep(nanoseconds: UInt64(wait) * 1_000_000_000 + 200_000_000)
+                // The server allows one request per 200 ms and does not say how long to wait
+                if attempt == 0 {
+                    try await Task.sleep(nanoseconds: 300_000_000)
                     continue
                 }
-                throw APIError.rateLimited(seconds: wait)
+                throw APIError.rateLimited
             default:
                 throw APIError.server(status: status)
             }
         }
-        throw APIError.rateLimited(seconds: 1)
+        throw APIError.rateLimited
     }
 }
 
@@ -102,17 +101,16 @@ extension ZironAPI {
             case 404:
                 throw APIError.actionGone
             case 429:
-                let wait = Int(http?.value(forHTTPHeaderField: "Retry-After") ?? "") ?? 1
-                if attempt == 0 && wait <= 2 {
-                    try await Task.sleep(nanoseconds: UInt64(wait) * 1_000_000_000 + 200_000_000)
+                if attempt == 0 {
+                    try await Task.sleep(nanoseconds: 300_000_000)
                     continue
                 }
-                throw APIError.rateLimited(seconds: wait)
+                throw APIError.rateLimited
             default:
                 throw APIError.server(status: http?.statusCode ?? 0)
             }
         }
-        throw APIError.rateLimited(seconds: 1)
+        throw APIError.rateLimited
     }
 }
 

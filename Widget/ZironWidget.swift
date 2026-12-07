@@ -8,7 +8,7 @@ import WidgetKit
 // MARK: - Data
 
 /// Both widgets run in this one extension process: share one request so the
-/// two of them do not trip the server's 1 request / s limit.
+/// two of them do not trip the server's rate limit.
 actor SnapshotLoader {
     static let shared = SnapshotLoader()
     private var inFlight: Task<Snapshot, Error>?
